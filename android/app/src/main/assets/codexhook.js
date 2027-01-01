@@ -99,6 +99,20 @@
 
   var wrappedBridge = null;
   var bridgeDescriptor = null;
+  var pendingBridge = null;
+
+  function activateBridge() {
+    if (wrappedBridge) return;
+    var value = null;
+    try {
+      var raw = window._buq8pz52;
+      if (raw && raw !== wrappedBridge) value = raw;
+    } catch (_) {}
+    if (!value) value = pendingBridge;
+    if (value && value !== wrappedBridge) {
+      install(value);
+    }
+  }
 
   function install(bridge) {
     if (!bridge || wrappedBridge) return;
@@ -176,6 +190,11 @@
     wrappedBridge = proxy;
     try {
       window._buq8pz52 = proxy;
+      wrappedBridge = proxy;
+      var check = window._buq8pz52;
+      if (check !== proxy && check && check !== bridge) {
+        pendingBridge = check;
+      }
     } catch (_) {
       try {
         Object.defineProperty(window, "_buq8pz52", {
@@ -187,7 +206,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.5",
+        version: "0.4.6",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
@@ -220,8 +239,9 @@
         },
         set: function (value) {
           if (value === wrappedBridge) return;
-          if (value && !wrappedBridge) {
-            install(value);
+          if (value) {
+            if (!wrappedBridge) install(value);
+            else pendingBridge = value;
           }
         }
       });
@@ -236,21 +256,7 @@
         install(existing);
         return;
       }
-      if (!existing && bridgeDescriptor && bridgeDescriptor.configurable) {
-        Object.defineProperty(window, "_buq8pz52", {
-          configurable: true,
-          enumerable: true,
-          get: function () {
-            return wrappedBridge;
-          },
-          set: function (value) {
-            if (value === wrappedBridge) return;
-            if (value && !wrappedBridge) {
-              install(value);
-            }
-          }
-        });
-      }
+      activateBridge();
     } catch (_) {}
   }, 50);
 
