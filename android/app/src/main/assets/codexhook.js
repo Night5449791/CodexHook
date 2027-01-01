@@ -83,9 +83,9 @@
     try {
       var label = backendLabel(backend);
       var value = document.getElementById("installMethodValue");
-      if (value) value.textContent = label + " ›";
+      if (value && value.textContent !== label + " ›") value.textContent = label + " ›";
       var pill = document.getElementById("installerMethodPill");
-      if (pill) pill.textContent = label;
+      if (pill && pill.textContent !== label) pill.textContent = label;
     } catch (_) {}
   }
 
@@ -113,6 +113,25 @@
         }, true);
       }
       syncBackendUi();
+      try {
+        var value = document.getElementById("installMethodValue");
+        var pill = document.getElementById("installerMethodPill");
+        var observer = window.__codexHookBackendObserver;
+        if (!observer && window.MutationObserver) {
+          observer = new MutationObserver(syncBackendUi);
+          window.__codexHookBackendObserver = observer;
+        }
+        if (observer) {
+          if (value && !value.__codexHookObserved) {
+            value.__codexHookObserved = true;
+            observer.observe(value, { childList: true, characterData: true, subtree: true });
+          }
+          if (pill && !pill.__codexHookObserved) {
+            pill.__codexHookObserved = true;
+            observer.observe(pill, { childList: true, characterData: true, subtree: true });
+          }
+        }
+      } catch (_) {}
     } catch (_) {}
   }
 
@@ -230,7 +249,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.9",
+        version: "0.4.10",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
