@@ -55,7 +55,9 @@ public final class Main extends XposedModule {
             hook(method).intercept(new XposedInterface.Hooker() {
                 @Override
                 public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                    return chain.proceedWith(Boolean.TRUE);
+                    Object[] args = chain.getArgs().toArray();
+                    if (args.length > 0) args[0] = Boolean.TRUE;
+                    return chain.proceed(args);
                 }
             });
             log(Log.INFO, TAG, "hooked WebView.setWebContentsDebuggingEnabled -> true");
