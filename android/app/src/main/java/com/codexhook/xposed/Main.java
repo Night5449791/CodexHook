@@ -156,7 +156,6 @@ public final class Main extends XposedModule {
                         if (args.length >= 2 && args[1] instanceof String) {
                             String html = (String) args[1];
                             captureContext(chain.getThisObject());
-                            dumpHtml(chain.getThisObject(), html);
                             String script = hookScript;
                             if (script != null && !script.isEmpty() && !html.contains("__codexHook")) {
                                 boolean installerXInstalled = appContext != null
@@ -165,8 +164,10 @@ public final class Main extends XposedModule {
                                         + (installerXInstalled ? "true" : "false") + ";"
                                         + "window.__codexHookInstallerXPackage=\""
                                         + INSTALLER_X_PACKAGE + "\";\n";
-                                args[1] = inject(html, config + script);
+                                html = inject(html, config + script);
+                                args[1] = html;
                             }
+                            dumpHtml(chain.getThisObject(), html);
                         }
                     } catch (Throwable t) {
                         log(Log.WARN, TAG, "loadDataWithBaseURL hook failed", t);

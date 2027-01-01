@@ -195,7 +195,7 @@
 
   try {
     window.__codexHook = {
-      version: "0.4.1",
+      version: "0.4.2",
       access: "patched",
       fakeToken: FAKE_TOKEN,
       installerXBackend: INSTALLERX_BACKEND
