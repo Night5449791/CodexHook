@@ -206,6 +206,26 @@
     addOverride(["_mufozos", "_mjhrsd9"], wsSend);
     addOverride(["_mp1oswl", "_mk3x9ok"], function () {});
 
+    function patchDeviceInfo(raw) {
+      try {
+        var obj = JSON.parse(String(raw || ""));
+        if (obj && typeof obj === "object") {
+          obj.robloxCertMismatch = false;
+          obj.robloxGlobalCertMismatch = false;
+          obj.robloxVngCertMismatch = false;
+          obj.launcherCertMismatch = false;
+          obj.robloxStockInstalled = false;
+          obj.robloxGlobalStockInstalled = false;
+          obj.robloxVngStockInstalled = false;
+          return JSON.stringify(obj);
+        }
+      } catch (_) {}
+      return raw;
+    }
+    overrides._moaqr3p = function () {
+      return patchDeviceInfo(original._moaqr3p ? original._moaqr3p() : null);
+    };
+
     var proxy;
     try {
       proxy = new Proxy({}, {
@@ -249,7 +269,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.10",
+        version: "0.4.11",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
