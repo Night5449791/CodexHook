@@ -331,7 +331,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.12",
+        version: "0.4.13",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
@@ -391,12 +391,52 @@
     }
   }, 50);
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", wireBackendUi, { once: true });
-  } else {
-    wireBackendUi();
+  var guardedBackdrop = null;
+
+  function guardKeystoreModal() {
+    try {
+      var el = document.getElementById("conflictBackdrop");
+      if (!el || el === guardedBackdrop) return;
+      guardedBackdrop = el;
+      if (el.__codexHookGuarded) return;
+      el.__codexHookGuarded = true;
+      if (window.MutationObserver) {
+        var guard = new MutationObserver(function () {
+          if (el.classList.contains("open")) {
+            el.classList.remove("open");
+            console.log("[CodexHook] suppressed keystore conflict modal");
+          }
+        });
+        guard.observe(el, { attributes: true, attributeFilter: ["class"] });
+        window.__codexHookConflictGuard = guard;
+      }
+      if (el.classList.contains("open")) el.classList.remove("open");
+    } catch (_) {}
   }
-  setInterval(wireBackendUi, 500);
+
+  function syncConflictGuard() {
+    guardKeystoreModal();
+    syncBackendUi();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncConflictGuard, { once: true });
+  } else {
+    syncConflictGuard();
+  }
+  setInterval(syncConflictGuard, 250);
+
+  // Watch the conflict modal itself: the launcher may open it after every
+  // re-render or native callback even when the device-info flags are false.
+  (function watchConflictModal() {
+    try {
+      if (document.readyState !== "loading") {
+        guardKeystoreModal();
+        return;
+      }
+      document.addEventListener("DOMContentLoaded", guardKeystoreModal, { once: true });
+    } catch (_) {}
+  })();
 
   try {
     console.log("[CodexHook:backend] " + backend);

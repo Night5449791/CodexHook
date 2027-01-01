@@ -15,8 +15,8 @@ android {
         applicationId = "com.codexhook.xposed"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.4.12"
+        versionCode = 19
+        versionName = "0.4.13"
     }
 
     signingConfigs {
