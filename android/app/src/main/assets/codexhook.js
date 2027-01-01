@@ -169,24 +169,30 @@
       _mp1oswl: function () {}
     };
 
-    var proxy = new Proxy(bridge, {
-      get: function (target, prop) {
-        if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
-          return overrides[prop];
+    var proxy;
+    try {
+      proxy = new Proxy({}, {
+        get: function (_, prop) {
+          if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
+            return overrides[prop];
+          }
+          try {
+            var value = bridge[prop];
+            if (typeof value !== "function") return value;
+            return function () {
+              var args = Array.prototype.slice.call(arguments);
+              rewriteInstallBackend(args);
+              return value.apply(bridge, args);
+            };
+          } catch (_) {
+            return undefined;
+          }
         }
-        try {
-          var value = target[prop];
-          if (typeof value !== "function") return value;
-          return function () {
-            var args = Array.prototype.slice.call(arguments);
-            rewriteInstallBackend(args);
-            return value.apply(target, args);
-          };
-        } catch (_) {
-          return undefined;
-        }
-      }
-    });
+      });
+    } catch (error) {
+      try { console.log("[CodexHook] proxy failed: " + error); } catch (_) {}
+      return;
+    }
 
     wrappedBridge = proxy;
     try {
@@ -207,7 +213,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.7",
+        version: "0.4.8",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
