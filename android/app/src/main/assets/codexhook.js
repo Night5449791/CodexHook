@@ -61,6 +61,7 @@
   }
 
   function syncBackendUi() {
+    if (!wrappedBridge) return;
     try {
       var label = backendLabel(backend);
       var value = document.getElementById("installMethodValue");
@@ -206,7 +207,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.6",
+        version: "0.4.7",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
