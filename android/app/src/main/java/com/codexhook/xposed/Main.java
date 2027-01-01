@@ -49,7 +49,7 @@ public final class Main extends XposedModule {
 
     private volatile String hookScript;
     private volatile Context appContext;
-    private volatile boolean installerXBackend = true;
+    private volatile boolean installerXBackend = false;
     private final Map<Object, String> installNames =
             Collections.synchronizedMap(new IdentityHashMap<>());
 

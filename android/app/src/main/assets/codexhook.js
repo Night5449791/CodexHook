@@ -8,7 +8,12 @@
   var INSTALLERX_PACKAGE = window.__codexHookInstallerXPackage || "com.rosan.installer.x.revived";
   var INSTALLERX_BACKEND = "InstallerX Revived|" + INSTALLERX_PACKAGE;
   var installerXAvailable = Boolean(window.__codexHookInstallerXInstalled);
-  var backend = installerXAvailable ? INSTALLERX_BACKEND : "Package Installer";
+  var BACKEND_KEY = "codexhook_backend";
+  var savedBackend = "";
+  try { savedBackend = localStorage.getItem(BACKEND_KEY) || ""; } catch (_) {}
+  var backend = (savedBackend === INSTALLERX_BACKEND && installerXAvailable)
+    ? INSTALLERX_BACKEND
+    : "Package Installer";
   var STATUS = {
     type: "status",
     allowed: true,
@@ -92,6 +97,7 @@
       : ["Package Installer", "Shizuku", "Root (su)"];
     var at = options.indexOf(backend);
     backend = options[(at + 1) % options.length];
+    try { localStorage.setItem(BACKEND_KEY, backend); } catch (_) {}
     try { console.log("[CodexHook:backend] " + backend); } catch (_) {}
     syncBackendUi();
   }
@@ -99,7 +105,8 @@
   function wireBackendUi() {
     try {
       var row = document.getElementById("installMethodRow");
-      if (row && !row.__codexHookBackendWired) {
+      if (!row) return;
+      if (!row.__codexHookBackendWired) {
         row.__codexHookBackendWired = true;
         row.addEventListener("click", function (event) {
           event.preventDefault();
@@ -188,7 +195,7 @@
 
   try {
     window.__codexHook = {
-      version: "0.4.0",
+      version: "0.4.1",
       access: "patched",
       fakeToken: FAKE_TOKEN,
       installerXBackend: INSTALLERX_BACKEND
