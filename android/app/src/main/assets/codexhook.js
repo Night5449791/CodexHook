@@ -1,9 +1,6 @@
 (function () {
   "use strict";
 
-  var bridge = window._buq8pz52;
-  if (!bridge) return;
-
   var FAKE_TOKEN = "codexhook-local-token";
   var INSTALLERX_PACKAGE = window.__codexHookInstallerXPackage || "com.rosan.installer.x.revived";
   var INSTALLERX_BACKEND = "InstallerX Revived|" + INSTALLERX_PACKAGE;
@@ -14,6 +11,7 @@
   var backend = (savedBackend === INSTALLERX_BACKEND && installerXAvailable)
     ? INSTALLERX_BACKEND
     : "Package Installer";
+
   var STATUS = {
     type: "status",
     allowed: true,
@@ -24,25 +22,6 @@
   };
   var STATUS_JSON = JSON.stringify(STATUS);
   var ME_JSON = JSON.stringify({ data: STATUS });
-
-  var original = {};
-  var names = [
-    "_metm5p8",
-    "_mak5epe",
-    "_maw6ubl",
-    "_megh3q0",
-    "_mdlvcbh",
-    "_mufozos",
-    "_mp1oswl"
-  ];
-  for (var i = 0; i < names.length; i++) {
-    var name = names[i];
-    try {
-      original[name] = typeof bridge[name] === "function" ? bridge[name].bind(bridge) : null;
-    } catch (_) {
-      original[name] = null;
-    }
-  }
 
   function replyStatus() {
     try {
@@ -118,91 +97,130 @@
     } catch (_) {}
   }
 
-  var overrides = {
-    _metm5p8: function () {
-      return FAKE_TOKEN;
-    },
-    _mak5epe: function () {},
-    _maw6ubl: function () {},
-    _megh3q0: function (requestId, method, url, body, bearer) {
-      var target = String(url || "");
-      if (target.indexOf("/v1/app/me") !== -1 || target.indexOf("/v1/app/heartbeat") !== -1) {
-        setTimeout(function () { replyHttp(requestId); }, 0);
-      } else if (original._megh3q0) {
-        original._megh3q0(requestId, method, url, body, bearer);
-      }
-    },
-    _mdlvcbh: function () {
-      setTimeout(function () {
-        try {
-          if (typeof window._clxmxb7 === "function") window._clxmxb7();
-        } catch (_) {}
-        setTimeout(replyStatus, 0);
-      }, 0);
-    },
-    _mufozos: function (text) {
-      try {
-        var msg = JSON.parse(String(text || "{}"));
-        if (msg && (msg.type === "auth" || msg.type === "heartbeat")) {
-          setTimeout(replyStatus, 0);
-        }
-      } catch (_) {}
-    },
-    _mp1oswl: function () {}
-  };
+  var wrappedBridge = null;
 
-  var proxy = new Proxy(bridge, {
-    get: function (target, prop) {
-      if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
-        return overrides[prop];
-      }
+  function install(bridge) {
+    if (!bridge || wrappedBridge) return;
+    var original = {};
+    var names = [
+      "_metm5p8",
+      "_mak5epe",
+      "_maw6ubl",
+      "_megh3q0",
+      "_mdlvcbh",
+      "_mufozos",
+      "_mp1oswl"
+    ];
+    for (var i = 0; i < names.length; i++) {
+      var name = names[i];
       try {
-        var value = target[prop];
-        if (typeof value !== "function") return value;
-        return function () {
-          var args = Array.prototype.slice.call(arguments);
-          rewriteInstallBackend(args);
-          return value.apply(target, args);
-        };
+        original[name] = typeof bridge[name] === "function" ? bridge[name].bind(bridge) : null;
       } catch (_) {
-        return undefined;
+        original[name] = null;
       }
     }
-  });
 
-  var wrapped = false;
-  try {
-    window._buq8pz52 = proxy;
-    wrapped = window._buq8pz52 === proxy;
-  } catch (_) {}
-  if (!wrapped) {
+    var overrides = {
+      _metm5p8: function () {
+        return FAKE_TOKEN;
+      },
+      _mak5epe: function () {},
+      _maw6ubl: function () {},
+      _megh3q0: function (requestId, method, url, body, bearer) {
+        var target = String(url || "");
+        if (target.indexOf("/v1/app/me") !== -1 || target.indexOf("/v1/app/heartbeat") !== -1) {
+          setTimeout(function () { replyHttp(requestId); }, 0);
+        } else if (original._megh3q0) {
+          original._megh3q0(requestId, method, url, body, bearer);
+        }
+      },
+      _mdlvcbh: function () {
+        setTimeout(function () {
+          try {
+            if (typeof window._clxmxb7 === "function") window._clxmxb7();
+          } catch (_) {}
+          setTimeout(replyStatus, 0);
+        }, 0);
+      },
+      _mufozos: function (text) {
+        try {
+          var msg = JSON.parse(String(text || "{}"));
+          if (msg && (msg.type === "auth" || msg.type === "heartbeat")) {
+            setTimeout(replyStatus, 0);
+          }
+        } catch (_) {}
+      },
+      _mp1oswl: function () {}
+    };
+
+    var proxy = new Proxy(bridge, {
+      get: function (target, prop) {
+        if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
+          return overrides[prop];
+        }
+        try {
+          var value = target[prop];
+          if (typeof value !== "function") return value;
+          return function () {
+            var args = Array.prototype.slice.call(arguments);
+            rewriteInstallBackend(args);
+            return value.apply(target, args);
+          };
+        } catch (_) {
+          return undefined;
+        }
+      }
+    });
+
+    wrappedBridge = proxy;
     try {
-      Object.defineProperty(window, "_buq8pz52", {
-        value: proxy,
-        configurable: true,
-        writable: true
-      });
-      wrapped = window._buq8pz52 === proxy;
+      window._buq8pz52 = proxy;
+    } catch (_) {
+      try {
+        Object.defineProperty(window, "_buq8pz52", {
+          value: proxy,
+          configurable: true,
+          writable: true
+        });
+      } catch (__) {}
+    }
+    try {
+      window.__codexHook = {
+        version: "0.4.2",
+        access: "patched",
+        fakeToken: FAKE_TOKEN,
+        installerXBackend: INSTALLERX_BACKEND,
+        installerXAvailable: installerXAvailable
+      };
+      console.log("[CodexHook] access gate wrapper installed");
+      console.log("[CodexHook:backend] " + backend);
     } catch (_) {}
   }
-  if (!wrapped) {
-    for (var key in overrides) {
-      if (Object.prototype.hasOwnProperty.call(overrides, key)) {
-        try { bridge[key] = overrides[key]; } catch (_) {}
-      }
-    }
-  }
 
+  var installed = false;
   try {
-    window.__codexHook = {
-      version: "0.4.2",
-      access: "patched",
-      fakeToken: FAKE_TOKEN,
-      installerXBackend: INSTALLERX_BACKEND
-    };
-    console.log("[CodexHook] access gate wrapper installed");
-    console.log("[CodexHook:backend] " + backend);
-  } catch (_) {}
+    var existing = window._buq8pz52;
+    if (existing) {
+      installed = true;
+      install(existing);
+    } else {
+      Object.defineProperty(window, "_buq8pz52", {
+        configurable: true,
+        enumerable: true,
+        get: function () {
+          return wrappedBridge;
+        },
+        set: function (value) {
+          if (value === wrappedBridge) return;
+          if (value && !wrappedBridge) {
+            install(value);
+          }
+        }
+      });
+    }
+  } catch (_) {
+    if (window._buq8pz52) install(window._buq8pz52);
+  }
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", wireBackendUi, { once: true });

@@ -2,7 +2,7 @@
 
 LSPosed module for the Codex launcher (`com.codex.launcher`).
 
-## Current hook (0.4.2)
+## Current hook (0.4.3)
 
 - Forces `WebView.setWebContentsDebuggingEnabled(true)` so the launcher WebView can be inspected with `chrome://inspect`.
 - Hooks `WebView.loadDataWithBaseURL` to dump the decrypted HTML to the app's private `files/codexhook/last_load.html`.
