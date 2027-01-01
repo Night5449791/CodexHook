@@ -8,9 +8,11 @@
   var BACKEND_KEY = "codexhook_backend";
   var savedBackend = "";
   try { savedBackend = localStorage.getItem(BACKEND_KEY) || ""; } catch (_) {}
-  var backend = (savedBackend === INSTALLERX_BACKEND && installerXAvailable)
-    ? INSTALLERX_BACKEND
-    : "Package Installer";
+
+  var backend = "Package Installer";
+  if (installerXAvailable && (savedBackend === INSTALLERX_BACKEND || !savedBackend)) {
+    backend = INSTALLERX_BACKEND;
+  }
 
   var STATUS = {
     type: "status",
@@ -25,19 +27,36 @@
 
   function replyStatus() {
     try {
-      if (typeof window._cw2hgsn === "function") window._cw2hgsn(STATUS_JSON);
+      if (typeof window._cw2hgsn === "function") {
+        window._cw2hgsn(STATUS_JSON);
+      } else if (typeof window._cpgnnoo === "function") {
+        window._cpgnnoo(STATUS_JSON);
+      }
     } catch (_) {}
   }
 
   function replyHttp(requestId) {
     try {
+      var payload = JSON.stringify({
+        requestId: requestId,
+        ok: true,
+        status: 200,
+        body: ME_JSON
+      });
       if (typeof window._cla4vbz === "function") {
-        window._cla4vbz(JSON.stringify({
-          requestId: requestId,
-          ok: true,
-          status: 200,
-          body: ME_JSON
-        }));
+        window._cla4vbz(payload);
+      } else if (typeof window._cyl3c50 === "function") {
+        window._cyl3c50(payload);
+      }
+    } catch (_) {}
+  }
+
+  function openWsCallback() {
+    try {
+      if (typeof window._clxmxb7 === "function") {
+        window._clxmxb7();
+      } else if (typeof window._ce2edbi === "function") {
+        window._ce2edbi();
       }
     } catch (_) {}
   }
@@ -61,7 +80,6 @@
   }
 
   function syncBackendUi() {
-    if (!wrappedBridge) return;
     try {
       var label = backendLabel(backend);
       var value = document.getElementById("installMethodValue");
@@ -98,76 +116,76 @@
     } catch (_) {}
   }
 
-  var wrappedBridge = null;
-  var bridgeDescriptor = null;
-  var pendingBridge = null;
+  var BRIDGE_NAMES = ["_buq8pz52", "_bq3cvug1"];
+  var wrapped = {};
+  var pending = {};
 
-  function activateBridge() {
-    if (wrappedBridge) return;
-    var value = null;
-    try {
-      var raw = window._buq8pz52;
-      if (raw && raw !== wrappedBridge) value = raw;
-    } catch (_) {}
-    if (!value) value = pendingBridge;
-    if (value && value !== wrappedBridge) {
-      install(value);
-    }
-  }
-
-  function install(bridge) {
-    if (!bridge || wrappedBridge) return;
+  function installFor(name, bridge) {
+    if (!bridge || wrapped[name]) return;
     var original = {};
     var names = [
-      "_metm5p8",
-      "_mak5epe",
-      "_maw6ubl",
-      "_megh3q0",
-      "_mdlvcbh",
-      "_mufozos",
-      "_mp1oswl"
+      "_metm5p8", "_mfjxs8f",
+      "_mak5epe", "_mcdqril",
+      "_maw6ubl", "_mjknxhu",
+      "_megh3q0", "_mxbzllm",
+      "_mdlvcbh", "_mqrte9x",
+      "_mufozos", "_mjhrsd9",
+      "_mp1oswl", "_mk3x9ok"
     ];
     for (var i = 0; i < names.length; i++) {
-      var name = names[i];
+      var methodName = names[i];
       try {
-        original[name] = typeof bridge[name] === "function" ? bridge[name].bind(bridge) : null;
+        original[methodName] = typeof bridge[methodName] === "function"
+          ? bridge[methodName].bind(bridge) : null;
       } catch (_) {
-        original[name] = null;
+        original[methodName] = null;
       }
     }
 
-    var overrides = {
-      _metm5p8: function () {
-        return FAKE_TOKEN;
-      },
-      _mak5epe: function () {},
-      _maw6ubl: function () {},
-      _megh3q0: function (requestId, method, url, body, bearer) {
+    var overrides = {};
+    function addOverride(methodNames, fn) {
+      for (var i = 0; i < methodNames.length; i++) {
+        overrides[methodNames[i]] = fn;
+      }
+    }
+
+    addOverride(["_metm5p8", "_mfjxs8f"], function () {
+      return FAKE_TOKEN;
+    });
+    addOverride(["_mak5epe", "_mcdqril"], function () {});
+    addOverride(["_maw6ubl", "_mjknxhu"], function () {});
+
+    function makeHttpOverride(originalName) {
+      return function (requestId, method, url, body, bearer) {
         var target = String(url || "");
         if (target.indexOf("/v1/app/me") !== -1 || target.indexOf("/v1/app/heartbeat") !== -1) {
           setTimeout(function () { replyHttp(requestId); }, 0);
-        } else if (original._megh3q0) {
-          original._megh3q0(requestId, method, url, body, bearer);
+        } else if (original[originalName]) {
+          original[originalName](requestId, method, url, body, bearer);
         }
-      },
-      _mdlvcbh: function () {
-        setTimeout(function () {
-          try {
-            if (typeof window._clxmxb7 === "function") window._clxmxb7();
-          } catch (_) {}
+      };
+    }
+    overrides._megh3q0 = makeHttpOverride("_megh3q0");
+    overrides._mxbzllm = makeHttpOverride("_mxbzllm");
+
+    function wsOpen() {
+      setTimeout(function () {
+        openWsCallback();
+        setTimeout(replyStatus, 0);
+      }, 0);
+    }
+    addOverride(["_mdlvcbh", "_mqrte9x"], wsOpen);
+
+    function wsSend(text) {
+      try {
+        var msg = JSON.parse(String(text || "{}"));
+        if (msg && (msg.type === "auth" || msg.type === "heartbeat")) {
           setTimeout(replyStatus, 0);
-        }, 0);
-      },
-      _mufozos: function (text) {
-        try {
-          var msg = JSON.parse(String(text || "{}"));
-          if (msg && (msg.type === "auth" || msg.type === "heartbeat")) {
-            setTimeout(replyStatus, 0);
-          }
-        } catch (_) {}
-      },
-      _mp1oswl: function () {}
-    };
+        }
+      } catch (_) {}
+    }
+    addOverride(["_mufozos", "_mjhrsd9"], wsSend);
+    addOverride(["_mp1oswl", "_mk3x9ok"], function () {});
 
     var proxy;
     try {
@@ -194,17 +212,16 @@
       return;
     }
 
-    wrappedBridge = proxy;
+    wrapped[name] = proxy;
     try {
-      window._buq8pz52 = proxy;
-      wrappedBridge = proxy;
-      var check = window._buq8pz52;
+      window[name] = proxy;
+      var check = window[name];
       if (check !== proxy && check && check !== bridge) {
-        pendingBridge = check;
+        pending[name] = check;
       }
     } catch (_) {
       try {
-        Object.defineProperty(window, "_buq8pz52", {
+        Object.defineProperty(window, name, {
           value: proxy,
           configurable: true,
           writable: true
@@ -213,58 +230,64 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.8",
+        version: "0.4.9",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
-        installerXAvailable: installerXAvailable
+        installerXAvailable: installerXAvailable,
+        bridge: name
       };
-      console.log("[CodexHook] access gate wrapper installed");
-      console.log("[CodexHook:backend] " + backend);
+      console.log("[CodexHook] access gate wrapper installed on " + name);
     } catch (_) {}
   }
 
-  var installed = false;
-  function attach() {
+  function attachFor(name) {
     try {
-      var existing = window._buq8pz52;
-      if (existing && existing !== wrappedBridge) {
-        install(existing);
-      }
-    } catch (_) {}
-  }
-  try {
-    bridgeDescriptor = Object.getOwnPropertyDescriptor(window, "_buq8pz52");
-    if (window._buq8pz52) {
-      attach();
-    } else if (!bridgeDescriptor || bridgeDescriptor.configurable) {
-      Object.defineProperty(window, "_buq8pz52", {
-        configurable: true,
-        enumerable: true,
-        get: function () {
-          return wrappedBridge;
-        },
-        set: function (value) {
-          if (value === wrappedBridge) return;
-          if (value) {
-            if (!wrappedBridge) install(value);
-            else pendingBridge = value;
-          }
-        }
-      });
-    }
-  } catch (_) {
-    attach();
-  }
-  setInterval(function () {
-    try {
-      var existing = window._buq8pz52;
-      if (existing && existing !== wrappedBridge) {
-        install(existing);
+      var existing = window[name];
+      if (existing && existing !== wrapped[name]) {
+        installFor(name, existing);
         return;
       }
-      activateBridge();
+      if (!existing && pending[name] && !wrapped[name]) {
+        installFor(name, pending[name]);
+      }
     } catch (_) {}
+  }
+
+  for (var b = 0; b < BRIDGE_NAMES.length; b++) {
+    (function (name) {
+      try {
+        if (window[name]) {
+          attachFor(name);
+        } else {
+          var descriptor = Object.getOwnPropertyDescriptor(window, name);
+          if (!descriptor || descriptor.configurable) {
+            Object.defineProperty(window, name, {
+              configurable: true,
+              enumerable: true,
+              get: function () {
+                return wrapped[name] || null;
+              },
+              set: function (value) {
+                if (value === wrapped[name]) return;
+                if (value) {
+                  if (!wrapped[name]) installFor(name, value);
+                  else pending[name] = value;
+                }
+              }
+            });
+          }
+        }
+      } catch (_) {
+        attachFor(name);
+      }
+    })(BRIDGE_NAMES[b]);
+  }
+
+  setInterval(function () {
+    for (var i = 0; i < BRIDGE_NAMES.length; i++) {
+      attachFor(BRIDGE_NAMES[i]);
+    }
   }, 50);
 
   if (document.readyState === "loading") {
@@ -273,4 +296,8 @@
     wireBackendUi();
   }
   setInterval(wireBackendUi, 500);
+
+  try {
+    console.log("[CodexHook:backend] " + backend);
+  } catch (_) {}
 })();
