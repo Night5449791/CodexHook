@@ -2,11 +2,12 @@
 
 LSPosed module for the Codex launcher (`com.codex.launcher`).
 
-## Current hook (0.2.1)
+## Current hook (0.3.0)
 
 - Forces `WebView.setWebContentsDebuggingEnabled(true)` so the launcher WebView can be inspected with `chrome://inspect`.
 - Hooks `WebView.loadDataWithBaseURL` to dump the decrypted HTML to the app's private `files/codexhook/last_load.html`.
 - Injects `assets/codexhook.js` before the launcher page scripts. The script wraps `window._buq8pz52` and fakes the `/v1/app/me`, `/v1/app/heartbeat`, and WebSocket status path so the launcher treats the device as having an active `PAID` subscription.
+- Hooks `PackageInstaller.Session.openWrite` and `commit`. When `com.rosan.installer.x.revived` is installed, the APK stream is mirrored into `MediaStore` Downloads under `CodexHook/` and the system installer session is abandoned in favor of InstallerX Revived.
 
 ## Build
 
