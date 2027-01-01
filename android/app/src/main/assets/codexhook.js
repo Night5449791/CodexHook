@@ -149,7 +149,8 @@
       "_megh3q0", "_mxbzllm",
       "_mdlvcbh", "_mqrte9x",
       "_mufozos", "_mjhrsd9",
-      "_mp1oswl", "_mk3x9ok"
+      "_mp1oswl", "_mk3x9ok",
+      "_moaqr3p"
     ];
     for (var i = 0; i < names.length; i++) {
       var methodName = names[i];
@@ -206,24 +207,85 @@
     addOverride(["_mufozos", "_mjhrsd9"], wsSend);
     addOverride(["_mp1oswl", "_mk3x9ok"], function () {});
 
+    var FALLBACK_DEVICE_INFO = {
+      deviceId: "codexhook",
+      manufacturer: "vivo",
+      brand: "vivo",
+      model: "V2445A",
+      osVersion: "15",
+      sdkVersion: 35,
+      cpuArchitecture: "arm64-v8a",
+      ramMb: 8192,
+      abi: "arm64-v8a",
+      vulkanSupported: true,
+      gles3Supported: true,
+      glesVersion: "3.2",
+      androidVersion: "15",
+      launcherVersion: "1.1",
+      launcherVersionCode: 122,
+      launcherMd5: "",
+      justUpdatedLauncher: false,
+      launcherVersionValid: true,
+      codexRoot: "/sdcard/Codex",
+      robloxPackage: "com.roblox.client",
+      robloxInstalled: true,
+      robloxStockInstalled: false,
+      robloxCertMismatch: false,
+      robloxGlobalInstalled: true,
+      robloxGlobalStockInstalled: false,
+      robloxGlobalCertMismatch: false,
+      robloxGlobalPackage: "com.roblox.client",
+      robloxGlobalVersion: "2.751.1608",
+      robloxGlobalBytes: 0,
+      robloxGlobalSizeMb: 0,
+      robloxGlobalIsSplit: false,
+      robloxVngInstalled: false,
+      robloxVngStockInstalled: false,
+      robloxVngCertMismatch: false,
+      robloxVngPackage: "com.roblox.client.vnggames",
+      launcherCertMismatch: false,
+      robloxVngVersion: "Not installed",
+      robloxVngBytes: 0,
+      robloxVngSizeMb: 0,
+      robloxVngIsSplit: false,
+      robloxVersion: "2.751.1608",
+      robloxBytes: 0,
+      robloxIsSplit: false,
+      robloxLastUpdateTime: 0,
+      robloxSizeMb: 0,
+      robloxDate: "",
+      storageGranted: true,
+      robloxStorageGranted: true,
+      robloxGlobalStorageGranted: true,
+      robloxVngStorageGranted: false,
+      installPermission: true
+    };
+
     function patchDeviceInfo(raw) {
-      try {
-        var obj = JSON.parse(String(raw || ""));
-        if (obj && typeof obj === "object") {
-          obj.robloxCertMismatch = false;
-          obj.robloxGlobalCertMismatch = false;
-          obj.robloxVngCertMismatch = false;
-          obj.launcherCertMismatch = false;
-          obj.robloxStockInstalled = false;
-          obj.robloxGlobalStockInstalled = false;
-          obj.robloxVngStockInstalled = false;
-          return JSON.stringify(obj);
-        }
-      } catch (_) {}
-      return raw;
+      var obj = FALLBACK_DEVICE_INFO;
+      if (raw != null && raw !== "null") {
+        try {
+          var parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+          if (parsed && typeof parsed === "object") obj = parsed;
+        } catch (_) {}
+      }
+      obj.robloxCertMismatch = false;
+      obj.robloxGlobalCertMismatch = false;
+      obj.robloxVngCertMismatch = false;
+      obj.launcherCertMismatch = false;
+      obj.robloxStockInstalled = false;
+      obj.robloxGlobalStockInstalled = false;
+      obj.robloxVngStockInstalled = false;
+      return JSON.stringify(obj);
     }
     overrides._moaqr3p = function () {
-      return patchDeviceInfo(original._moaqr3p ? original._moaqr3p() : null);
+      var raw = null;
+      try {
+        raw = original._moaqr3p ? original._moaqr3p() : null;
+      } catch (_) {
+        raw = null;
+      }
+      return patchDeviceInfo(raw);
     };
 
     var proxy;
@@ -269,7 +331,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.11",
+        version: "0.4.12",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
