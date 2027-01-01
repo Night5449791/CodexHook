@@ -16,7 +16,6 @@ import android.webkit.WebView;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -48,7 +47,7 @@ public final class Main extends XposedModule {
 
     private volatile String hookScript;
     private volatile Context appContext;
-    private final Map<Object, InstallCapture> installCaptures =
+    private final Map<Object, String> installNames =
             Collections.synchronizedMap(new IdentityHashMap<>());
 
     @Override
@@ -148,30 +147,21 @@ public final class Main extends XposedModule {
             hook(openWrite).intercept(new XposedInterface.Hooker() {
                 @Override
                 public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                    OutputStream original = (OutputStream) chain.proceed();
+                    Object result = chain.proceed();
                     try {
                         Context ctx = appContext;
-                        if (original != null && ctx != null
+                        if (result instanceof OutputStream && ctx != null
                                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                                 && isInstallerXInstalled(ctx)) {
                             String name = chain.getArg(0) instanceof String
                                     ? (String) chain.getArg(0) : "codex-install.apk";
-                            Uri uri = createDownloadUri(ctx, name);
-                            if (uri != null) {
-                                OutputStream mediaOut = ctx.getContentResolver().openOutputStream(uri);
-                                if (mediaOut != null) {
-                                    InstallCapture capture = new InstallCapture(uri);
-                                    installCaptures.put(chain.getThisObject(), capture);
-                                    log(Log.INFO, TAG, "capturing install APK for InstallerX: " + uri);
-                                    return new TeeOutputStream(original, mediaOut, capture);
-                                }
-                                deleteDownload(ctx, uri);
-                            }
+                            installNames.put(chain.getThisObject(), name);
+                            log(Log.INFO, TAG, "tracking install session for InstallerX: " + name);
                         }
                     } catch (Throwable t) {
-                        log(Log.WARN, TAG, "openWrite capture failed", t);
+                        log(Log.WARN, TAG, "openWrite tracking failed", t);
                     }
-                    return original;
+                    return result;
                 }
             });
 
@@ -181,23 +171,20 @@ public final class Main extends XposedModule {
                 public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     try {
                         Object session = chain.getThisObject();
-                        InstallCapture capture = installCaptures.remove(session);
+                        String name = installNames.remove(session);
                         Context ctx = appContext;
-                        if (capture != null && ctx != null && !capture.failed
-                                && isInstallerXInstalled(ctx)) {
-                            finalizeDownload(ctx, capture.uri);
-                            if (launchInstallerX(ctx, capture.uri)) {
+                        if (name != null && ctx != null && isInstallerXInstalled(ctx)) {
+                            Uri uri = mirrorSessionToDownloads(ctx, (PackageInstaller.Session) session, name);
+                            if (uri != null && launchInstallerX(ctx, uri)) {
                                 try {
                                     ((PackageInstaller.Session) session).abandon();
                                 } catch (Throwable ignored) {
                                 }
-                                log(Log.INFO, TAG, "redirected install to InstallerX: " + capture.uri);
+                                log(Log.INFO, TAG, "redirected install to InstallerX: " + uri);
                                 return null;
                             }
-                            log(Log.WARN, TAG, "InstallerX launch failed; falling back to system installer");
-                        }
-                        if (capture != null) {
-                            deleteDownload(ctx, capture.uri);
+                            if (uri != null) deleteDownload(ctx, uri);
+                            log(Log.WARN, TAG, "InstallerX redirect failed; falling back to system installer");
                         }
                     } catch (Throwable t) {
                         log(Log.WARN, TAG, "commit redirect failed", t);
@@ -225,6 +212,36 @@ public final class Main extends XposedModule {
             return true;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private Uri mirrorSessionToDownloads(Context ctx, PackageInstaller.Session session, String name) {
+        Uri uri = null;
+        try {
+            uri = createDownloadUri(ctx, name);
+            if (uri == null) return null;
+            try (InputStream in = session.openRead(name);
+                 OutputStream out = ctx.getContentResolver().openOutputStream(uri)) {
+                if (in == null || out == null) {
+                    deleteDownload(ctx, uri);
+                    return null;
+                }
+                byte[] buffer = new byte[65536];
+                int read;
+                long total = 0;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                    total += read;
+                }
+                out.flush();
+                log(Log.INFO, TAG, "mirrored " + total + " bytes to " + uri);
+            }
+            finalizeDownload(ctx, uri);
+            return uri;
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "session mirror failed", t);
+            if (uri != null) deleteDownload(ctx, uri);
+            return null;
         }
     }
 
@@ -329,78 +346,5 @@ public final class Main extends XposedModule {
             return html.substring(0, at) + tag + html.substring(at);
         }
         return tag + html;
-    }
-
-    private static final class InstallCapture {
-        final Uri uri;
-        volatile boolean failed;
-
-        InstallCapture(Uri uri) {
-            this.uri = uri;
-        }
-    }
-
-    private static final class TeeOutputStream extends FilterOutputStream {
-        private final OutputStream second;
-        private final InstallCapture capture;
-
-        TeeOutputStream(OutputStream first, OutputStream second, InstallCapture capture) {
-            super(first);
-            this.second = second;
-            this.capture = capture;
-        }
-
-        @Override
-        public void write(int b) throws IOException {
-            out.write(b);
-            if (!capture.failed) {
-                try {
-                    second.write(b);
-                } catch (IOException e) {
-                    capture.failed = true;
-                }
-            }
-        }
-
-        @Override
-        public void write(byte[] b, int off, int len) throws IOException {
-            out.write(b, off, len);
-            if (!capture.failed) {
-                try {
-                    second.write(b, off, len);
-                } catch (IOException e) {
-                    capture.failed = true;
-                }
-            }
-        }
-
-        @Override
-        public void flush() throws IOException {
-            out.flush();
-            if (!capture.failed) {
-                try {
-                    second.flush();
-                } catch (IOException e) {
-                    capture.failed = true;
-                }
-            }
-        }
-
-        @Override
-        public void close() throws IOException {
-            IOException firstError = null;
-            try {
-                out.close();
-            } catch (IOException e) {
-                firstError = e;
-            }
-            try {
-                second.close();
-            } catch (IOException e) {
-                capture.failed = true;
-                if (firstError == null) firstError = e;
-            }
-            if (firstError != null) throw firstError;
-        }
     }
 }
