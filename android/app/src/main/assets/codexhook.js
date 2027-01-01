@@ -98,6 +98,7 @@
   }
 
   var wrappedBridge = null;
+  var bridgeDescriptor = null;
 
   function install(bridge) {
     if (!bridge || wrappedBridge) return;
@@ -186,7 +187,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.4",
+        version: "0.4.5",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
@@ -207,11 +208,35 @@
     } catch (_) {}
   }
   try {
+    bridgeDescriptor = Object.getOwnPropertyDescriptor(window, "_buq8pz52");
     if (window._buq8pz52) {
       attach();
-    } else {
-      var descriptor = Object.getOwnPropertyDescriptor(window, "_buq8pz52");
-      if (descriptor && descriptor.configurable) {
+    } else if (!bridgeDescriptor || bridgeDescriptor.configurable) {
+      Object.defineProperty(window, "_buq8pz52", {
+        configurable: true,
+        enumerable: true,
+        get: function () {
+          return wrappedBridge;
+        },
+        set: function (value) {
+          if (value === wrappedBridge) return;
+          if (value && !wrappedBridge) {
+            install(value);
+          }
+        }
+      });
+    }
+  } catch (_) {
+    attach();
+  }
+  setInterval(function () {
+    try {
+      var existing = window._buq8pz52;
+      if (existing && existing !== wrappedBridge) {
+        install(existing);
+        return;
+      }
+      if (!existing && bridgeDescriptor && bridgeDescriptor.configurable) {
         Object.defineProperty(window, "_buq8pz52", {
           configurable: true,
           enumerable: true,
@@ -226,11 +251,8 @@
           }
         });
       }
-    }
-  } catch (_) {
-    attach();
-  }
-  setInterval(attach, 50);
+    } catch (_) {}
+  }, 50);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", wireBackendUi, { once: true });
