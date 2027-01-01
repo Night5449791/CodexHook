@@ -331,7 +331,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.13",
+        version: "0.4.14",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
@@ -437,6 +437,56 @@
       document.addEventListener("DOMContentLoaded", guardKeystoreModal, { once: true });
     } catch (_) {}
   })();
+
+  // The launcher exposes window._cu5i4i3 as the local-package check callback
+  // and may overwrite it with a new function. Force certMismatch=false on
+  // every invocation by intercepting the property assignment.
+  (function hookLocalBuildCallback() {
+    try {
+      var current = undefined;
+      var descriptor = Object.getOwnPropertyDescriptor(window, "_cu5i4i3");
+      if (descriptor && !descriptor.configurable) return;
+      Object.defineProperty(window, "_cu5i4i3", {
+        configurable: true,
+        enumerable: true,
+        get: function () {
+          return current;
+        },
+        set: function (fn) {
+          if (typeof fn !== "function") {
+            current = fn;
+            return;
+          }
+          var wrapped = function (raw) {
+            try {
+              var obj = JSON.parse(String(raw || ""));
+              if (obj && typeof obj === "object") {
+                obj.certMismatch = false;
+                obj.stockInstalled = false;
+                raw = JSON.stringify(obj);
+              }
+            } catch (_) {}
+            return fn.call(this, raw);
+          };
+          wrapped.__codexHookWrapped = true;
+          current = wrapped;
+        }
+      });
+    } catch (_) {}
+  })();
+
+  // The launcher may assign window._cu5i4i3 after this script runs. Some
+  // versions create it as a plain assignment and others wrap it again; the
+  // interception above catches assignment, and this poll catches a function
+  // that was already present before we defined the property.
+  setInterval(function () {
+    try {
+      var fn = window._cu5i4i3;
+      if (typeof fn === "function" && !fn.__codexHookWrapped) {
+        window._cu5i4i3 = fn;
+      }
+    } catch (_) {}
+  }, 250);
 
   try {
     console.log("[CodexHook:backend] " + backend);
