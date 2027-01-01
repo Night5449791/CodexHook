@@ -1,32 +1,35 @@
 package com.codexhook.xposed;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.util.Log;
 import android.webkit.WebView;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 
 /**
- * CodexHook entry point. Runs in com.codex.launcher and installs the first
- * instrumentation hooks: WebView remote debugging and the decrypted HTML load.
+ * CodexHook entry point. Runs in com.codex.launcher, forces WebView debugging,
+ * captures the decrypted HTML, and injects the CodexHook bridge wrapper before
+ * the launcher page scripts run.
  */
 public final class Main extends XposedModule {
 
     private static final String TAG = "CodexHook";
     private static final String TARGET_PACKAGE = "com.codex.launcher";
-    private static final String VERSION = "0.1.0";
-    private static final String BOOT_SCRIPT =
-            "<script>(function(){try{window.__codexHook={version:'" + VERSION
-                    + "',native:'libxposed'};console.log('[CodexHook] injected');}"
-                    + "catch(e){}})();</script>";
+    private static final String SCRIPT_ASSET = "assets/codexhook.js";
+
+    private volatile String hookScript;
 
     @Override
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
@@ -40,6 +43,7 @@ public final class Main extends XposedModule {
         if (!TARGET_PACKAGE.equals(param.getPackageName())) return;
 
         log(Log.INFO, TAG, "loaded in " + param.getPackageName() + " (libxposed " + getApiVersion() + ")");
+        loadHookScript();
         hookWebViewDebugging();
         hookHtmlLoad();
     }
@@ -73,8 +77,9 @@ public final class Main extends XposedModule {
                         if (args.length >= 2 && args[1] instanceof String) {
                             String html = (String) args[1];
                             dumpHtml(chain.getThisObject(), html);
-                            if (!html.contains("__codexHook")) {
-                                args[1] = inject(html);
+                            String script = hookScript;
+                            if (script != null && !script.isEmpty() && !html.contains("__codexHook")) {
+                                args[1] = inject(html, script);
                             }
                         }
                     } catch (Throwable t) {
@@ -86,6 +91,33 @@ public final class Main extends XposedModule {
             log(Log.INFO, TAG, "hooked WebView.loadDataWithBaseURL");
         } catch (Throwable t) {
             log(Log.ERROR, TAG, "failed to hook WebView.loadDataWithBaseURL", t);
+        }
+    }
+
+    private String loadHookScript() {
+        String cached = hookScript;
+        if (cached != null) return cached;
+        try {
+            ApplicationInfo info = getModuleApplicationInfo();
+            if (info == null || info.sourceDir == null) {
+                log(Log.WARN, TAG, "module sourceDir unavailable");
+                return "";
+            }
+            try (ZipFile zip = new ZipFile(info.sourceDir)) {
+                ZipEntry entry = zip.getEntry(SCRIPT_ASSET);
+                if (entry == null) {
+                    log(Log.WARN, TAG, "missing " + SCRIPT_ASSET);
+                    return "";
+                }
+                try (InputStream in = zip.getInputStream(entry)) {
+                    hookScript = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                    log(Log.INFO, TAG, "loaded " + SCRIPT_ASSET + " (" + hookScript.length() + " chars)");
+                    return hookScript;
+                }
+            }
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "failed to load " + SCRIPT_ASSET, t);
+            return "";
         }
     }
 
@@ -103,11 +135,13 @@ public final class Main extends XposedModule {
         }
     }
 
-    private static String inject(String html) {
-        int index = html.toLowerCase(Locale.ROOT).lastIndexOf("</body>");
-        if (index >= 0) {
-            return html.substring(0, index) + BOOT_SCRIPT + html.substring(index);
+    private static String inject(String html, String script) {
+        String tag = "<script>\n" + script + "\n</script>";
+        int head = html.toLowerCase(Locale.ROOT).indexOf("<head>");
+        if (head >= 0) {
+            int at = head + "<head>".length();
+            return html.substring(0, at) + tag + html.substring(at);
         }
-        return html + BOOT_SCRIPT;
+        return tag + html;
     }
 }
