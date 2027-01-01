@@ -2,12 +2,13 @@
 
 LSPosed module for the Codex launcher (`com.codex.launcher`).
 
-## Current hook (0.3.1)
+## Current hook (0.4.0)
 
 - Forces `WebView.setWebContentsDebuggingEnabled(true)` so the launcher WebView can be inspected with `chrome://inspect`.
 - Hooks `WebView.loadDataWithBaseURL` to dump the decrypted HTML to the app's private `files/codexhook/last_load.html`.
 - Injects `assets/codexhook.js` before the launcher page scripts. The script wraps `window._buq8pz52` and fakes the `/v1/app/me`, `/v1/app/heartbeat`, and WebSocket status path so the launcher treats the device as having an active `PAID` subscription.
-- Hooks `PackageInstaller.Session.openWrite` and `commit`. When `com.rosan.installer.x.revived` is installed, the finished session APK is copied from `Session.openRead` into `MediaStore` Downloads under `CodexHook/` and the system installer session is abandoned in favor of InstallerX Revived. The session stream itself is left untouched so `Session.fsync` still works.
+- Hooks `PackageInstaller.Session.openWrite` and `commit`. When the `APK install backend` is set to `InstallerX Revived` and `com.rosan.installer.x.revived` is installed, the finished session APK is copied from `Session.openRead` into `MediaStore` Downloads under `CodexHook/` and the system installer session is abandoned in favor of InstallerX Revived. The session stream itself is left untouched so `Session.fsync` still works.
+- Adds `InstallerX Revived` to the Settings > Device > APK install backend cycle when InstallerX Revived is installed. The backend value is encoded as `InstallerX Revived|com.rosan.installer.x.revived` and passed through the existing native bridge calls; `Package Installer` keeps the stock installer flow.
 
 ## Build
 

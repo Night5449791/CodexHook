@@ -5,6 +5,10 @@
   if (!bridge) return;
 
   var FAKE_TOKEN = "codexhook-local-token";
+  var INSTALLERX_PACKAGE = window.__codexHookInstallerXPackage || "com.rosan.installer.x.revived";
+  var INSTALLERX_BACKEND = "InstallerX Revived|" + INSTALLERX_PACKAGE;
+  var installerXAvailable = Boolean(window.__codexHookInstallerXInstalled);
+  var backend = installerXAvailable ? INSTALLERX_BACKEND : "Package Installer";
   var STATUS = {
     type: "status",
     allowed: true,
@@ -54,6 +58,59 @@
     } catch (_) {}
   }
 
+  function backendLabel(value) {
+    var at = String(value || "").indexOf("|");
+    return at >= 0 ? String(value).slice(0, at) : String(value || "");
+  }
+
+  function rewriteInstallBackend(args) {
+    for (var i = 0; i < args.length; i++) {
+      if (typeof args[i] === "string" && (
+        args[i] === "Package Installer" ||
+        args[i] === "Shizuku" ||
+        args[i] === "Root (su)"
+      )) {
+        args[i] = backend;
+      }
+    }
+    return args;
+  }
+
+  function syncBackendUi() {
+    try {
+      var label = backendLabel(backend);
+      var value = document.getElementById("installMethodValue");
+      if (value) value.textContent = label + " ›";
+      var pill = document.getElementById("installerMethodPill");
+      if (pill) pill.textContent = label;
+    } catch (_) {}
+  }
+
+  function cycleBackend() {
+    var options = installerXAvailable
+      ? ["Package Installer", INSTALLERX_BACKEND]
+      : ["Package Installer", "Shizuku", "Root (su)"];
+    var at = options.indexOf(backend);
+    backend = options[(at + 1) % options.length];
+    try { console.log("[CodexHook:backend] " + backend); } catch (_) {}
+    syncBackendUi();
+  }
+
+  function wireBackendUi() {
+    try {
+      var row = document.getElementById("installMethodRow");
+      if (row && !row.__codexHookBackendWired) {
+        row.__codexHookBackendWired = true;
+        row.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          cycleBackend();
+        }, true);
+      }
+      syncBackendUi();
+    } catch (_) {}
+  }
+
   var overrides = {
     _metm5p8: function () {
       return FAKE_TOKEN;
@@ -94,7 +151,12 @@
       }
       try {
         var value = target[prop];
-        return typeof value === "function" ? value.bind(target) : value;
+        if (typeof value !== "function") return value;
+        return function () {
+          var args = Array.prototype.slice.call(arguments);
+          rewriteInstallBackend(args);
+          return value.apply(target, args);
+        };
       } catch (_) {
         return undefined;
       }
@@ -126,10 +188,19 @@
 
   try {
     window.__codexHook = {
-      version: "0.3.1",
+      version: "0.4.0",
       access: "patched",
-      fakeToken: FAKE_TOKEN
+      fakeToken: FAKE_TOKEN,
+      installerXBackend: INSTALLERX_BACKEND
     };
     console.log("[CodexHook] access gate wrapper installed");
+    console.log("[CodexHook:backend] " + backend);
   } catch (_) {}
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", wireBackendUi, { once: true });
+  } else {
+    wireBackendUi();
+  }
+  setInterval(wireBackendUi, 500);
 })();

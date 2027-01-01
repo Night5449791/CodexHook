@@ -12,6 +12,8 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 
 import java.io.File;
@@ -47,6 +49,7 @@ public final class Main extends XposedModule {
 
     private volatile String hookScript;
     private volatile Context appContext;
+    private volatile boolean installerXBackend = true;
     private final Map<Object, String> installNames =
             Collections.synchronizedMap(new IdentityHashMap<>());
 
@@ -65,8 +68,41 @@ public final class Main extends XposedModule {
         loadHookScript();
         hookContext();
         hookWebViewDebugging();
+        hookConsole();
         hookHtmlLoad();
         hookPackageInstaller();
+    }
+
+    private void hookConsole() {
+        try {
+            Method method = WebChromeClient.class.getDeclaredMethod(
+                    "onConsoleMessage", ConsoleMessage.class);
+            hook(method).intercept(new XposedInterface.Hooker() {
+                @Override
+                public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    try {
+                        Object arg = chain.getArg(0);
+                        if (arg instanceof ConsoleMessage) {
+                            String text = ((ConsoleMessage) arg).message();
+                            String prefix = "[CodexHook:backend] ";
+                            if (text != null && text.startsWith(prefix)) {
+                                String value = text.substring(prefix.length()).trim();
+                                installerXBackend = value.startsWith("InstallerX Revived|")
+                                        || value.equals("InstallerX Revived");
+                                log(Log.INFO, TAG, "APK install backend: " + value
+                                        + " -> installerX=" + installerXBackend);
+                            }
+                        }
+                    } catch (Throwable t) {
+                        log(Log.WARN, TAG, "console backend parse failed", t);
+                    }
+                    return chain.proceed();
+                }
+            });
+            log(Log.INFO, TAG, "hooked WebChromeClient.onConsoleMessage");
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "console hook unavailable", t);
+        }
     }
 
     private void hookContext() {
@@ -123,7 +159,13 @@ public final class Main extends XposedModule {
                             dumpHtml(chain.getThisObject(), html);
                             String script = hookScript;
                             if (script != null && !script.isEmpty() && !html.contains("__codexHook")) {
-                                args[1] = inject(html, script);
+                                boolean installerXInstalled = appContext != null
+                                        && isInstallerXInstalled(appContext);
+                                String config = "window.__codexHookInstallerXInstalled="
+                                        + (installerXInstalled ? "true" : "false") + ";"
+                                        + "window.__codexHookInstallerXPackage=\""
+                                        + INSTALLER_X_PACKAGE + "\";\n";
+                                args[1] = inject(html, config + script);
                             }
                         }
                     } catch (Throwable t) {
@@ -152,7 +194,7 @@ public final class Main extends XposedModule {
                         Context ctx = appContext;
                         if (result instanceof OutputStream && ctx != null
                                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                                && isInstallerXInstalled(ctx)) {
+                                && installerXBackend && isInstallerXInstalled(ctx)) {
                             String name = chain.getArg(0) instanceof String
                                     ? (String) chain.getArg(0) : "codex-install.apk";
                             installNames.put(chain.getThisObject(), name);
@@ -173,7 +215,7 @@ public final class Main extends XposedModule {
                         Object session = chain.getThisObject();
                         String name = installNames.remove(session);
                         Context ctx = appContext;
-                        if (name != null && ctx != null && isInstallerXInstalled(ctx)) {
+                        if (name != null && ctx != null && installerXBackend && isInstallerXInstalled(ctx)) {
                             Uri uri = mirrorSessionToDownloads(ctx, (PackageInstaller.Session) session, name);
                             if (uri != null && launchInstallerX(ctx, uri)) {
                                 try {
