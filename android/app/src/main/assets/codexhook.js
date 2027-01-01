@@ -186,7 +186,7 @@
     }
     try {
       window.__codexHook = {
-        version: "0.4.2",
+        version: "0.4.4",
         access: "patched",
         fakeToken: FAKE_TOKEN,
         installerXBackend: INSTALLERX_BACKEND,
@@ -198,29 +198,39 @@
   }
 
   var installed = false;
+  function attach() {
+    try {
+      var existing = window._buq8pz52;
+      if (existing && existing !== wrappedBridge) {
+        install(existing);
+      }
+    } catch (_) {}
+  }
   try {
-    var existing = window._buq8pz52;
-    if (existing) {
-      installed = true;
-      install(existing);
+    if (window._buq8pz52) {
+      attach();
     } else {
-      Object.defineProperty(window, "_buq8pz52", {
-        configurable: true,
-        enumerable: true,
-        get: function () {
-          return wrappedBridge;
-        },
-        set: function (value) {
-          if (value === wrappedBridge) return;
-          if (value && !wrappedBridge) {
-            install(value);
+      var descriptor = Object.getOwnPropertyDescriptor(window, "_buq8pz52");
+      if (descriptor && descriptor.configurable) {
+        Object.defineProperty(window, "_buq8pz52", {
+          configurable: true,
+          enumerable: true,
+          get: function () {
+            return wrappedBridge;
+          },
+          set: function (value) {
+            if (value === wrappedBridge) return;
+            if (value && !wrappedBridge) {
+              install(value);
+            }
           }
-        }
-      });
+        });
+      }
     }
   } catch (_) {
-    if (window._buq8pz52) install(window._buq8pz52);
+    attach();
   }
+  setInterval(attach, 50);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", wireBackendUi, { once: true });

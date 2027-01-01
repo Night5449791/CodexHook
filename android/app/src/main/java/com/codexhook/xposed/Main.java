@@ -18,7 +18,6 @@ import android.webkit.WebView;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
@@ -37,7 +36,8 @@ import io.github.libxposed.api.XposedModuleInterface;
 /**
  * CodexHook entry point. Runs in com.codex.launcher, forces WebView debugging,
  * captures the decrypted HTML, injects the CodexHook bridge wrapper, and
- * redirects PackageInstaller sessions to InstallerX Revived when available.
+ * redirects PackageInstaller sessions to InstallerX Revived when the backend
+ * is set to it.
  */
 public final class Main extends XposedModule {
 
@@ -49,7 +49,7 @@ public final class Main extends XposedModule {
 
     private volatile String hookScript;
     private volatile Context appContext;
-    private volatile boolean installerXBackend = false;
+    private volatile boolean installerXBackend;
     private final Map<Object, String> installNames =
             Collections.synchronizedMap(new IdentityHashMap<>());
 
